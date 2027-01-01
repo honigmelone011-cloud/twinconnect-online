@@ -19,7 +19,7 @@ select{max-width:100%;background:#0b1020;border:1px solid var(--line);color:whit
 <body>
 <header><div class="brand"><span class="logo">✦</span>TwinConnect Online</div><span class="muted" id="connectionLabel">Not connected</span></header>
 <main>
-<div class="top"><div><div class="eyebrow">TWO DEVICES · ONE ROOM</div><h1>Connect your devices.</h1><div class="muted">Share camera, microphone and optional OmeTV tab audio over the internet.</div></div></div>
+<div class="top"><div><div class="eyebrow">TWO DEVICES · ONE ROOM</div><h1>Connect your devices.</h1><div class="muted">Connect two devices and create a combined split-screen video and mixed audio stream.</div></div></div>
 <section class="card">
 <h3 class="sectiontitle">1 · Create or join a room</h3>
 <div class="row"><button class="primary" id="createBtn">Create room</button><input class="roominput" id="roomCode" maxlength="6" placeholder="ROOM CODE"><button id="joinBtn">Join room</button><button id="copyBtn" disabled>Copy invite</button></div>
@@ -36,10 +36,24 @@ select{max-width:100%;background:#0b1020;border:1px solid var(--line);color:whit
 <div class="videoBox"><video id="localVideo" autoplay muted playsinline></video><span class="label">THIS DEVICE</span><span class="placeholder" id="localPlaceholder">Your camera preview</span></div>
 <div class="videoBox"><video id="remoteVideo" autoplay playsinline></video><span class="label">OTHER DEVICE</span><span class="placeholder" id="remotePlaceholder">Waiting for the other device…</span></div>
 </div>
-<div class="row" style="margin-top:13px"><button id="shareTab" disabled>Share OmeTV tab audio</button><button id="stopShare" disabled>Stop tab sharing</button><span class="status" id="shareStatus">Optional: share the browser tab that has OmeTV open.</span></div>
-<div class="notice"><b>Tab audio:</b> On the device running OmeTV, click “Share OmeTV tab audio”, choose the OmeTV browser tab and enable “Share tab audio”. The other device will hear that tab's audio. Keep the OmeTV tab open. Browser support varies.</div>
+
 </section>
-<div class="notice"><b>Important limitations:</b> This page connects the two devices and provides the other device's media in the browser. A normal webpage cannot create a system-wide virtual camera/microphone for OmeTV. To select the combined feed inside OmeTV, you need a virtual-device bridge such as OBS Virtual Camera plus a virtual audio device. Use HTTPS (or localhost) for camera/microphone permissions.</div>
+<section class="card">
+<h3 class="sectiontitle">4 · Combined output</h3>
+<p class="status">Both camera feeds are composed side-by-side, and both microphones are mixed into one browser audio stream.</p>
+<div class="videoBox" style="aspect-ratio:16/9;margin-top:12px">
+  <canvas id="mixCanvas" width="1280" height="720" style="width:100%;height:100%;object-fit:contain"></canvas>
+  <span class="label">TWINCONNECT COMBINED VIDEO</span>
+</div>
+<div class="row" style="margin-top:12px">
+  <button id="startMixer" class="primary" disabled>Start combined output</button>
+  <button id="stopMixer" disabled>Stop combined output</button>
+  <button id="playMixedAudio" disabled>Play mixed audio</button>
+  <span class="status" id="mixerStatus">Connect both devices first.</span>
+</div>
+<audio id="mixedAudio" autoplay controls style="width:100%;margin-top:10px"></audio>
+</section>
+<div class="notice"><b>Browser limitation:</b> The combined camera and microphone are available inside this TwinConnect page as a MediaStream. A normal website cannot register them as a new Windows camera or microphone that unrelated websites can select. Use HTTPS (or localhost) for camera/microphone permissions.</div>
 </main>
 <script src="/socket.io/socket.io.js"></script>
 <script>
@@ -52,8 +66,11 @@ let room = null;
 let role = null;
 let pc = null;
 let localStream = null;
-let tabStream = null;
 let remoteStream = null;
+let mixerFrame = null;
+let mixerAudioContext = null;
+let mixerDestination = null;
+let combinedStream = null;
 let pendingCandidates = [];
 let offerStarted = false;
 
@@ -159,7 +176,7 @@ function setupPeer() {
     label("Media: " + pc.connectionState);
     if (pc.connectionState === "connected") {
       status("Both devices are connected. Camera and audio are flowing.");
-      $("shareTab").disabled = false;
+      $("startMixer").disabled = false;
     } else if (pc.connectionState === "failed") {
       status("WebRTC connection failed. This network may require a TURN server.");
     }
@@ -225,13 +242,14 @@ socket.on("room-created", () => status("Room ready. Enter " + room + " on your s
 socket.on("joined", () => {
   status("Joined room " + room + ". Waiting for the host to start the media connection…");
   label("Room " + room);
-  $("shareTab").disabled = false;
+  $("startMixer").disabled = false;
 });
 socket.on("peer-joined", async () => {
   status("Second device joined. Starting media connection…");
   await makeOffer();
 });
 socket.on("peer-left", () => {
+  stopMixer();
   status("The other device disconnected.");
   $("remoteVideo").srcObject = null;
   $("remotePlaceholder").hidden = false;
@@ -267,11 +285,126 @@ socket.on("signal", async ({ from, data } = {}) => {
   }
 });
 
+
+function drawCombinedFrame() {
+  const canvas = $("mixCanvas");
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width, h = canvas.height;
+  ctx.fillStyle = "#080b13";
+  ctx.fillRect(0, 0, w, h);
+
+  function drawFeed(video, x, labelText) {
+    const boxW = w / 2;
+    ctx.fillStyle = "#151d2d";
+    ctx.fillRect(x, 0, boxW, h);
+    if (video && video.readyState >= 2 && video.videoWidth) {
+      const scale = Math.max(boxW / video.videoWidth, h / video.videoHeight);
+      const dw = video.videoWidth * scale, dh = video.videoHeight * scale;
+      ctx.save();
+      ctx.beginPath(); ctx.rect(x, 0, boxW, h); ctx.clip();
+      ctx.translate(x + boxW, 0); ctx.scale(-1, 1);
+      ctx.drawImage(video, (boxW - dw) / 2, (h - dh) / 2, dw, dh);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "#aab5ca";
+      ctx.font = "28px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText("Waiting for " + labelText, x + boxW / 2, h / 2);
+    }
+    ctx.fillStyle = "rgba(5,8,15,.72)";
+    ctx.fillRect(x + 18, h - 58, 210, 38);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 18px system-ui";
+    ctx.textAlign = "left";
+    ctx.fillText(labelText, x + 30, h - 33);
+  }
+
+  drawFeed($("localVideo"), 0, "THIS DEVICE");
+  drawFeed($("remoteVideo"), w / 2, "OTHER DEVICE");
+  ctx.strokeStyle = "#8b6cff";
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(w / 2, 0); ctx.lineTo(w / 2, h); ctx.stroke();
+  if (mixerFrame !== null) mixerFrame = requestAnimationFrame(drawCombinedFrame);
+}
+
+async function startMixer() {
+  try {
+    if (!pc || pc.connectionState !== "connected") {
+      $("mixerStatus").textContent = "Connect both devices before starting the mixer.";
+      return;
+    }
+    if (mixerFrame !== null) return;
+
+    const videoStream = $("mixCanvas").captureStream(30);
+    mixerAudioContext = new (window.AudioContext || window.webkitAudioContext)();
+    mixerDestination = mixerAudioContext.createMediaStreamDestination();
+
+    const addMic = stream => {
+      if (!stream) return;
+      stream.getAudioTracks().forEach(track => {
+        const source = mixerAudioContext.createMediaStreamSource(new MediaStream([track]));
+        const gain = mixerAudioContext.createGain();
+        gain.gain.value = 0.85;
+        source.connect(gain).connect(mixerDestination);
+      });
+    };
+    addMic(localStream);
+    addMic(remoteStream);
+
+    combinedStream = new MediaStream([
+      ...videoStream.getVideoTracks(),
+      ...mixerDestination.stream.getAudioTracks()
+    ]);
+    $("mixedAudio").srcObject = mixerDestination.stream;
+    $("mixedAudio").muted = true;
+    $("playMixedAudio").disabled = false;
+    $("stopMixer").disabled = false;
+    $("startMixer").disabled = true;
+    $("mixerStatus").textContent = "Combined video and mixed microphone audio are running in this page.";
+    mixerFrame = requestAnimationFrame(drawCombinedFrame);
+    window.twinConnectOutputStream = combinedStream;
+  } catch (error) {
+    $("mixerStatus").textContent = "Could not start mixer: " + error.message;
+    stopMixer();
+  }
+}
+
+async function playMixedAudio() {
+  if (!mixerAudioContext) return;
+  try {
+    await mixerAudioContext.resume();
+    $("mixedAudio").muted = false;
+    $("mixerStatus").textContent = "Mixed audio playback enabled.";
+  } catch (error) {
+    $("mixerStatus").textContent = "Audio playback could not start: " + error.message;
+  }
+}
+
+function stopMixer() {
+  if (mixerFrame !== null) cancelAnimationFrame(mixerFrame);
+  mixerFrame = null;
+  if (mixerAudioContext) mixerAudioContext.close();
+  mixerAudioContext = null;
+  mixerDestination = null;
+  combinedStream?.getTracks().forEach(track => track.stop());
+  combinedStream = null;
+  $("mixedAudio").srcObject = null;
+  $("startMixer").disabled = !(pc && pc.connectionState === "connected");
+  $("stopMixer").disabled = true;
+  $("playMixedAudio").disabled = true;
+  $("mixerStatus").textContent = "Combined output stopped.";
+  delete window.twinConnectOutputStream;
+}
+
 $("createBtn").onclick = createRoom;
 $("joinBtn").onclick = joinRoom;
 $("startMedia").onclick = startMedia;
+$("startMixer").onclick = startMixer;
+$("stopMixer").onclick = stopMixer;
+$("playMixedAudio").onclick = playMixedAudio;
 $("stopMedia").onclick = () => {
   if (localStream) localStream.getTracks().forEach(track => track.stop());
+  stopMixer();
   localStream = null;
   $("localVideo").srcObject = null;
   $("localPlaceholder").hidden = false;
@@ -287,37 +420,6 @@ $("copyBtn").onclick = async () => {
     status("Room code: " + room);
   }
 };
-
-$("shareTab").onclick = async () => {
-  try {
-    if (!pc || !room) return status("Join a room first.");
-    tabStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-    const audio = tabStream.getAudioTracks()[0];
-    if (!audio) {
-      status("No tab audio received. Choose a browser tab and enable Share tab audio.");
-      tabStream.getTracks().forEach(track => track.stop());
-      tabStream = null;
-      return;
-    }
-    pc.addTrack(audio, new MediaStream([audio]));
-    $("stopShare").disabled = false;
-    $("shareTab").disabled = true;
-    $("shareStatus").textContent = "Tab audio is being sent to the other device.";
-    tabStream.getVideoTracks().forEach(track => track.stop());
-    audio.onended = stopShare;
-  } catch (error) {
-    $("shareStatus").textContent = "Tab sharing cancelled or unavailable: " + error.message;
-  }
-};
-
-function stopShare() {
-  if (tabStream) tabStream.getTracks().forEach(track => track.stop());
-  tabStream = null;
-  $("stopShare").disabled = true;
-  $("shareTab").disabled = false;
-  $("shareStatus").textContent = "Tab audio sharing stopped.";
-}
-$("stopShare").onclick = stopShare;
 
 navigator.mediaDevices?.addEventListener("devicechange", devices);
 devices();
