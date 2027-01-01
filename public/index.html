@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TwinConnect Online</title>
+<style>
+:root{color-scheme:dark;--bg:#090c14;--panel:#131a2a;--line:#28334b;--muted:#9ba8c1;--accent:#8b6cff;--cyan:#3dc8f4}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#2b2350,transparent 55%),var(--bg);color:#f4f6ff;font:14px system-ui,Segoe UI,sans-serif}
+header{height:68px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 24px;background:#0b0f1bdd}
+.brand{font-size:19px;font-weight:800}.logo{display:inline-grid;place-items:center;width:34px;height:34px;margin-right:9px;border-radius:11px;background:linear-gradient(135deg,var(--accent),var(--cyan))}
+main{max-width:1100px;margin:32px auto;padding:0 18px 50px}.top{display:flex;justify-content:space-between;align-items:end;gap:15px;margin-bottom:20px}h1{font-size:34px;letter-spacing:-1.3px;margin:4px 0}.muted{color:var(--muted)}.eyebrow{font-size:11px;color:#b9aaff;letter-spacing:1.6px;font-weight:800}
+.card{background:linear-gradient(150deg,#161e30,#111725);border:1px solid var(--line);border-radius:16px;padding:17px;margin-bottom:16px}.row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.roominput{background:#0b1020;border:1px solid var(--line);color:white;padding:11px;border-radius:9px;width:160px;text-transform:uppercase;letter-spacing:2px}
+button{border:1px solid var(--line);background:#202940;color:white;border-radius:9px;padding:10px 14px;cursor:pointer;font:inherit}button:hover{border-color:var(--accent)}button.primary{background:linear-gradient(135deg,#7958ed,#536be9);border:0;font-weight:700}button:disabled{opacity:.45;cursor:not-allowed}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.videoBox{position:relative;background:#060910;border:1px solid var(--line);border-radius:12px;overflow:hidden;aspect-ratio:16/10;display:grid;place-items:center}.videoBox video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}.label{position:absolute;bottom:9px;left:9px;background:#080b13cc;padding:5px 9px;border-radius:7px;font-size:11px}.placeholder{color:#7d89a4}
+select{max-width:100%;background:#0b1020;border:1px solid var(--line);color:white;padding:10px;border-radius:9px;min-width:180px}.sectiontitle{font-weight:750;margin:0 0 12px}.status{font-size:12px;color:var(--muted)}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#68738b;margin-right:7px}.dot.on{background:#4bd69a}.notice{font-size:12px;line-height:1.55;border:1px solid #62512d;background:#211b12;color:#e8d19b;padding:12px;border-radius:10px;margin-top:14px}.hidden{display:none}.meter{height:5px;background:#28334b;border-radius:9px;overflow:hidden;margin-top:8px}.meter i{display:block;width:0;height:100%;background:linear-gradient(90deg,var(--accent),#42d9b4)}
+@media(max-width:680px){.grid{grid-template-columns:1fr}.top{display:block}h1{font-size:29px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><span class="logo">✦</span>TwinConnect Online</div><span class="muted" id="connectionLabel">Not connected</span></header>
+<main>
+<div class="top"><div><div class="eyebrow">TWO DEVICES · ONE ROOM</div><h1>Connect your devices.</h1><div class="muted">Share camera, microphone and optional OmeTV tab audio over the internet.</div></div></div>
+<section class="card">
+<h3 class="sectiontitle">1 · Create or join a room</h3>
+<div class="row"><button class="primary" id="createBtn">Create room</button><input class="roominput" id="roomCode" maxlength="6" placeholder="ROOM CODE"><button id="joinBtn">Join room</button><button id="copyBtn" disabled>Copy invite</button></div>
+<p class="status" id="roomStatus">Create a room on one device, then enter its code on the other.</p>
+</section>
+<section class="card">
+<h3 class="sectiontitle">2 · Your devices</h3>
+<div class="row"><label class="muted">Camera</label><select id="cameraSelect"><option value="">Default camera</option></select><label class="muted">Microphone</label><select id="micSelect"><option value="">Default microphone</option></select><button id="startMedia" class="primary">Start camera + mic</button></div>
+<div class="row" style="margin-top:10px"><button id="stopMedia">Stop my camera + mic</button><span class="status" id="mediaStatus">Not started</span></div>
+</section>
+<section class="card">
+<h3 class="sectiontitle">3 · Live connection</h3>
+<div class="grid">
+<div class="videoBox"><video id="localVideo" autoplay muted playsinline></video><span class="label">THIS DEVICE</span><span class="placeholder" id="localPlaceholder">Your camera preview</span></div>
+<div class="videoBox"><video id="remoteVideo" autoplay playsinline></video><span class="label">OTHER DEVICE</span><span class="placeholder" id="remotePlaceholder">Waiting for the other device…</span></div>
+</div>
+<div class="row" style="margin-top:13px"><button id="shareTab" disabled>Share OmeTV tab audio</button><button id="stopShare" disabled>Stop tab sharing</button><span class="status" id="shareStatus">Optional: share the browser tab that has OmeTV open.</span></div>
+<div class="notice"><b>Tab audio:</b> On the device running OmeTV, click “Share OmeTV tab audio”, choose the OmeTV browser tab and enable “Share tab audio”. The other device will hear that tab's audio. Keep the OmeTV tab open. Browser support varies.</div>
+</section>
+<div class="notice"><b>Important limitations:</b> This page connects the two devices and provides the other device's media in the browser. A normal webpage cannot create a system-wide virtual camera/microphone for OmeTV. To select the combined feed inside OmeTV, you need a virtual-device bridge such as OBS Virtual Camera plus a virtual audio device. Use HTTPS (or localhost) for camera/microphone permissions.</div>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const socket=io();
+let room=null, role=null, pc=null, localStream=null, tabStream=null, remoteStream=null;
+let makingOffer=false, ignoreOffer=false, polite=false;
+const config={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]};
+function status(t){$('roomStatus').textContent=t}
+function label(t){$('connectionLabel').textContent=t}
+function makeCode(){return Math.random().toString(36).slice(2,8).toUpperCase()}
+async function devices(){
+ try{const d=await navigator.mediaDevices.enumerateDevices();const fill=(id,kind,def)=>{const s=$(id),v=s.value;s.innerHTML=`<option value="">Default ${def}</option>`;d.filter(x=>x.kind===kind).forEach((x,i)=>{const o=document.createElement('option');o.value=x.deviceId;o.textContent=x.label||`${def} ${i+1}`;s.append(o)});if([...s.options].some(o=>o.value===v))s.value=v};fill('cameraSelect','videoinput','camera');fill('micSelect','audioinput','microphone')}catch(e){}
+}
+async function startMedia(){
+ try{
+  if(localStream)localStream.getTracks().forEach(t=>t.stop());
+  const v=$('cameraSelect').value,a=$('micSelect').value;
+  localStream=await navigator.mediaDevices.getUserMedia({video:v?{deviceId:{exact:v}}:true,audio:a?{deviceId:{exact:a},echoCancellation:true}:true});
+  $('localVideo').srcObject=localStream;$('localPlaceholder').hidden=true;$('mediaStatus').textContent='Camera and microphone active';
+  if(pc){localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));}
+  await devices();
+ }catch(e){$('mediaStatus').textContent='Could not start media: '+e.message}
+}
+function setupPeer(){
+ if(pc)pc.close();pc=new RTCPeerConnection(config);remoteStream=new MediaStream();$('remoteVideo').srcObject=remoteStream;
+ pc.ontrack=e=>{e.streams[0]?.getTracks().forEach(t=>{if(!remoteStream.getTracks().some(x=>x.id===t.id))remoteStream.addTrack(t)});$('remotePlaceholder').hidden=true};
+ pc.onicecandidate=e=>{if(e.candidate)socket.emit('signal',{room,to:role==='host'?'guest':'host',data:{candidate:e.candidate}})};
+ pc.onconnectionstatechange=()=>{label('Connection: '+pc.connectionState);if(pc.connectionState==='connected')$('shareTab').disabled=false};
+ pc.onnegotiationneeded=async()=>{try{makingOffer=true;await pc.setLocalDescription();socket.emit('signal',{room,to:role==='host'?'guest':'host',data:{description:pc.localDescription}})}catch(e){console.error(e)}finally{makingOffer=false}};
+ if(localStream)localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
+}
+async function createRoom(){
+ if(!localStream)await startMedia();
+ if(!localStream)return;
+ room=makeCode();role='host';polite=false;setupPeer();socket.emit('create-room',{room});$('roomCode').value=room;$('copyBtn').disabled=false;status('Room created. Enter '+room+' on your second device.');label('Room '+room);$('shareTab').disabled=false;
+}
+function joinRoom(){
+ const code=$('roomCode').value.trim().toUpperCase();if(!code)return status('Enter a room code.');
+ if(!localStream)return status('Start your camera and microphone first.');
+ room=code;role='guest';polite=true;setupPeer();socket.emit('join-room',{room});$('copyBtn').disabled=false;status('Joining room '+room+'…');label('Joining '+room);
+}
+socket.on('room-created',()=>status('Room ready. Waiting for the second device…'));
+socket.on('joined',()=>{status('Connected to room '+room);label('Room '+room);$('shareTab').disabled=false});
+socket.on('peer-joined',()=>{status('Second device joined. Connecting media…');if(role==='host')socket.emit('signal',{room,to:'guest',data:{ready:true}})});
+socket.on('peer-left',()=>{status('The other device disconnected.');$('remoteVideo').srcObject=null;$('remotePlaceholder').hidden=false;label('Peer disconnected')});
+socket.on('room-error',m=>status(m));
+socket.on('signal',async({from,data})=>{
+ try{
+  if(data.ready&&role==='host')return;
+  if(data.description){
+   const offerCollision=data.description.type==='offer'&&(makingOffer||pc.signalingState!=='stable');
+   ignoreOffer=!polite&&offerCollision;if(ignoreOffer)return;
+   await pc.setRemoteDescription(data.description);
+   if(data.description.type==='offer'){await pc.setLocalDescription();socket.emit('signal',{room,to:from,data:{description:pc.localDescription}})}
+  }else if(data.candidate){try{await pc.addIceCandidate(data.candidate)}catch(e){if(!ignoreOffer)throw e}}
+ }catch(e){console.error(e);status('Connection negotiation issue: '+e.message)}
+});
+$('createBtn').onclick=createRoom;$('joinBtn').onclick=joinRoom;$('startMedia').onclick=startMedia;
+$('stopMedia').onclick=()=>{localStream?.getTracks().forEach(t=>t.stop());localStream=null;$('localVideo').srcObject=null;$('localPlaceholder').hidden=false;$('mediaStatus').textContent='Stopped'};
+$('copyBtn').onclick=async()=>{const url=location.origin+'/?room='+room;try{await navigator.clipboard.writeText(url);status('Invite link copied: '+url)}catch(e){status('Room code: '+room)}};
+$('shareTab').onclick=async()=>{
+ try{
+  tabStream=await navigator.mediaDevices.getDisplayMedia({video:true,audio:true});
+  const audio=tabStream.getAudioTracks()[0];if(!audio){status('No tab audio received. Choose a browser tab and enable Share tab audio.');tabStream.getTracks().forEach(t=>t.stop());tabStream=null;return}
+  if(!pc){status('Join a room first.');return}
+  pc.addTrack(audio,new MediaStream([audio]));$('stopShare').disabled=false;$('shareTab').disabled=true;$('shareStatus').textContent='Tab audio is being sent to the other device.';
+  tabStream.getVideoTracks().forEach(t=>t.stop());
+  audio.onended=()=>stopShare();
+ }catch(e){$('shareStatus').textContent='Tab sharing cancelled or unavailable: '+e.message}
+};
+function stopShare(){if(tabStream)tabStream.getTracks().forEach(t=>t.stop());tabStream=null;$('stopShare').disabled=true;$('shareTab').disabled=false;$('shareStatus').textContent='Tab audio sharing stopped.'}
+$('stopShare').onclick=stopShare;
+navigator.mediaDevices?.addEventListener('devicechange',devices);devices();
+const params=new URLSearchParams(location.search);if(params.get('room'))$('roomCode').value=params.get('room').toUpperCase();
+</script>
+</body></html>
