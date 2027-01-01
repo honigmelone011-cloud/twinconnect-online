@@ -44,7 +44,7 @@ select{max-width:100%;background:#0b1020;border:1px solid var(--line);color:whit
 <script src="/socket.io/socket.io.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-const socket=io();
+const socket = io("https://twinconnect-online.onrender.com");
 let room=null, role=null, pc=null, localStream=null, tabStream=null, remoteStream=null;
 let makingOffer=false, ignoreOffer=false, polite=false;
 const config={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun1.l.google.com:19302"}]};
